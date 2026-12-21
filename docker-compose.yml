@@ -1,19 +1,29 @@
 services:
-  web:
-    build: .
-    image: notes-web:1.0
+  frontend:
+    build: ./frontend
+    image: ${DOCKERHUB_USER:-local}/labnotes-frontend:${TAG:-latest}
     ports:
-      - "${WEB_PORT:-80}:8000"   # host port 80 -> container port 8000
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - "${WEB_PORT:-8080}:80"   # host port -> nginx
     depends_on:
-      db:
-        condition: service_healthy   # wait until Postgres accepts connections
-    uts: host   # page shows the EC2 hostname, proving which instance served it
+      - backend
+    networks: [labnotes-net]
     restart: unless-stopped
 
-  db:
-    image: postgres:16   # pinned major version for reproducible builds
+  backend:
+    build: ./backend
+    image: ${DOCKERHUB_USER:-local}/labnotes-backend:${TAG:-latest}
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB}
+    depends_on:
+      database:
+        condition: service_healthy   # wait until Postgres accepts connections
+    networks: [labnotes-net]
+    restart: unless-stopped
+    # No ports: only nginx reaches the API, over labnotes-net.
+
+  database:
+    build: ./database
+    image: ${DOCKERHUB_USER:-local}/labnotes-database:${TAG:-latest}
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -25,8 +35,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    networks: [labnotes-net]
     restart: unless-stopped
-    # No ports: section. Postgres is reachable only by web, on the Compose network.
+    # No ports: Postgres is reachable only by the backend, on labnotes-net.
+
+networks:
+  labnotes-net:
 
 volumes:
   pgdata:

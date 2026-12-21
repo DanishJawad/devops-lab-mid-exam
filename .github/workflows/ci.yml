@@ -1,0 +1,105 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  build:
+    name: Build (frontend + backend + database images)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build all three images
+        run: docker compose build
+        env:
+          POSTGRES_USER: x
+          POSTGRES_PASSWORD: x
+          POSTGRES_DB: x
+
+  test:
+    name: Automated tests (API)
+    runs-on: ubuntu-latest
+    needs: build
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: notes
+          POSTGRES_PASSWORD: notes
+          POSTGRES_DB: notes
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U notes" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Load schema
+        run: psql postgresql://notes:notes@localhost:5432/notes -f database/init.sql
+      - name: Install and run pytest
+        working-directory: backend
+        run: |
+          pip install -r requirements-dev.txt
+          pytest -v tests
+        env:
+          DATABASE_URL: postgresql://notes:notes@localhost:5432/notes
+
+  push:
+    name: Build and push images to Docker Hub
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push'   # pull requests never push (and can't see the secrets)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build and push each image
+        run: |
+          for svc in frontend backend database; do
+            image=${{ secrets.DOCKERHUB_USERNAME }}/labnotes-$svc
+            docker build -t $image:$IMAGE_TAG -t $image:latest ./$svc
+            docker push $image:$IMAGE_TAG
+            docker push $image:latest
+          done
+
+  deploy:
+    name: Deploy to Kubernetes (kind) and run Selenium
+    runs-on: ubuntu-latest
+    needs: push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: labnotes
+      - name: Apply manifests (images pulled from Docker Hub)
+        run: |
+          sed -i "s|__DOCKERHUB_USER__|${{ secrets.DOCKERHUB_USERNAME }}|; s|__TAG__|$IMAGE_TAG|" k8s/*.yaml
+          kubectl apply -f k8s/
+          kubectl -n labnotes rollout status deploy/database --timeout=180s
+          kubectl -n labnotes rollout status deploy/backend --timeout=180s
+          kubectl -n labnotes rollout status deploy/frontend --timeout=180s
+          kubectl -n labnotes get pods,svc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Selenium tests against the cluster
+        run: |
+          kubectl -n labnotes port-forward svc/frontend 8080:80 &
+          sleep 3
+          pip install -r selenium/requirements.txt
+          APP_URL=http://localhost:8080 pytest -v selenium/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selenium-screenshots
+          path: screenshots/selenium/

@@ -1,6 +1,6 @@
-.git
 .env
 tests
 __pycache__
 *.pyc
 *.pem
+.pytest_cache

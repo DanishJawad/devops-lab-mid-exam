@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lab Notes</title>
+  <style>
+    /* Lab notebook: grid paper, ink, one highlighter colour. Spacing 4/8/16/24/32/48. */
+    :root {
+      --paper: #f4f1e8; --grid: #e2dccb; --card: #fffdf7;
+      --ink: #1b2430; --ink-soft: #5c6470; --line: #d8d1bd;
+      --accent: #2747d6; --accent-ink: #fff; --mark: #ffe66d;
+      --ok: #1f7a4a; --bad: #b3261e; --bad-bg: #fdecea;
+      --radius: 8px;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; color: var(--ink);
+      font: 400 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 24px 24px;
+      min-height: 100vh;
+    }
+    .status {
+      position: sticky; top: 0; z-index: 1;
+      display: flex; gap: 24px; flex-wrap: wrap; align-items: center;
+      padding: 8px 32px; background: var(--ink); color: #c9d1dc;
+      font: 14px/1.6 var(--mono);
+    }
+    .status b { color: #fff; font-weight: 600; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+           background: #888; margin-right: 8px; vertical-align: 1px; }
+    .dot.ok { background: #3ddc84; }
+    .dot.bad { background: #ff5a4f; }
+    .status .tiers { margin-left: auto; opacity: .75; }
+    main { max-width: 720px; margin: 0 auto; padding: 48px 24px 64px; }
+    header { margin-bottom: 32px; }
+    .eyebrow { font: 600 14px var(--mono); letter-spacing: .12em; text-transform: uppercase;
+               color: var(--accent); margin: 0 0 8px; }
+    h1 { font-size: 40px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -.02em; }
+    h1 span { background: var(--mark); padding: 0 8px; border-radius: var(--radius); }
+    .lede { color: var(--ink-soft); margin: 0; }
+    .composer {
+      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 16px; box-shadow: 0 1px 0 var(--line);
+      margin-bottom: 24px;
+    }
+    #note-form { display: flex; gap: 8px; }
+    #note-body {
+      flex: 1; font: inherit; padding: 12px 16px; background: #fff;
+      border: 1px solid var(--line); border-radius: var(--radius);
+    }
+    #note-body:focus, #note-search:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #note-submit {
+      font: inherit; font-weight: 600; padding: 0 24px; min-height: 48px; border: 0; border-radius: var(--radius);
+      background: var(--accent); color: var(--accent-ink); cursor: pointer;
+    }
+    #note-submit:hover { filter: brightness(1.1); }
+    #note-submit:disabled { background: var(--ink-soft); cursor: wait; }
+    .meta { display: flex; justify-content: space-between; margin-top: 8px;
+            font: 14px var(--mono); color: var(--ink-soft); }
+    #char-count.near { color: var(--bad); }
+    .error { background: var(--bad-bg); color: var(--bad); border: 1px solid #f3c4bf;
+             padding: 12px 16px; border-radius: var(--radius); margin: 0 0 24px; }
+    .list-head { display: flex; align-items: center; gap: 16px; margin: 32px 0 16px; }
+    h2 { font-size: 20px; margin: 0; }
+    .count { font: 14px var(--mono); color: var(--ink-soft); }
+    #note-search {
+      margin-left: auto; width: 200px; min-height: 44px; font: inherit; font-size: 14px; padding: 8px 12px;
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--card);
+    }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+    li {
+      display: flex; gap: 16px; align-items: flex-start;
+      background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+      border-radius: var(--radius); padding: 16px;
+    }
+    li .no { font: 600 14px var(--mono); color: var(--accent); min-width: 32px; padding-top: 2px; }
+    li .text { flex: 1; overflow-wrap: anywhere; }
+    li time { display: block; margin-top: 4px; font: 14px var(--mono); color: var(--ink-soft); }
+    li .delete {
+      font: inherit; font-size: 14px; min-height: 44px; border: 1px solid transparent; border-radius: var(--radius);
+      background: transparent; color: var(--ink-soft); padding: 8px 12px; cursor: pointer;
+    }
+    li .delete:hover { border-color: var(--line); color: var(--bad); background: #fff; }
+    .empty { color: var(--ink-soft); text-align: center; padding: 32px;
+             border: 1px dashed var(--line); border-radius: var(--radius); background: var(--card); margin: 0; }
+    footer { margin-top: 48px; font: 14px var(--mono); color: var(--ink-soft); text-align: center; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    @media (max-width: 560px) {
+      .status .tiers { display: none; }
+      .list-head { flex-wrap: wrap; } #note-search { width: 100%; margin: 0; }
+      h1 { font-size: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="status" aria-live="polite">
+    <span><span class="dot" id="health-dot"></span>backend <b id="served-by">checking...</b></span>
+    <span>database <b id="db-status">checking...</b></span>
+    <span class="tiers">nginx &rarr; FastAPI &rarr; Postgres</span>
+  </div>
+
+  <main>
+    <header>
+      <p class="eyebrow">CSC418 &middot; DevOps lab notebook</p>
+      <h1 id="app-title"><span>Lab Notes</span></h1>
+      <p class="lede">Write down what you ran, what broke and what fixed it. Every note is stored in Postgres.</p>
+    </header>
+
+    <p class="error" id="error-message" role="alert" hidden></p>
+
+    <section class="composer">
+      <form id="note-form">
+        <label class="sr-only" for="note-body">New note</label>
+        <input id="note-body" type="text" name="body" maxlength="500"
+               placeholder="e.g. kubectl rollout status deploy/backend" aria-label="Note" required>
+        <button id="note-submit" type="submit">Add note</button>
+      </form>
+      <div class="meta">
+        <span>Enter to save</span>
+        <span id="char-count">0 / 500</span>
+      </div>
+    </section>
+
+    <div class="list-head">
+      <h2>Notes</h2>
+      <span class="count" id="notes-count"></span>
+      <label class="sr-only" for="note-search">Search notes</label>
+      <input id="note-search" type="search" placeholder="Search notes" aria-label="Search notes">
+    </div>
+    <ul id="notes-list"></ul>
+    <p class="empty" id="notes-empty">Loading notes...</p>
+
+    <footer>Lab Notes &middot; mid-term on AWS EC2, final on Docker Compose and Kubernetes</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -6,6 +6,6 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 
 INSERT INTO notes (body) VALUES
-    ('Mid-term: deployed on EC2 behind an ALB and Auto Scaling Group'),
-    ('Final: split into frontend, backend and database containers'),
-    ('Final: CI/CD with GitHub Actions and deployment to Kubernetes');
+    ('docker compose up -d --build starts the frontend, backend and database'),
+    ('kubectl get pods -n labnotes shows every pod Running'),
+    ('git push runs the pipeline: build, test, push to Docker Hub, deploy');
